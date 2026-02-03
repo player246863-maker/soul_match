@@ -1,38 +1,48 @@
 import streamlit as st
 import pandas as pd
 import random
-from streamlit_gsheets import GSheetsConnection
 
 # --- 1. CONFIGURACIÓN DE PÁGINA ---
 st.set_page_config(page_title="SoulMatch Real", page_icon="💘", layout="wide")
 
 # URL de tu Google Sheet (Asegúrate de que el acceso sea "Cualquier persona con el enlace")
 # REEMPLAZA ESTE LINK POR EL TUYO
-SHEET_URL = "https://docs.google.com/spreadsheets/d/TU_ID_DE_HOJA_AQUI/edit?usp=sharing"
+SHEET_URL = "TU_LINK_DE_GOOGLE_SHEETS_AQUI"
 
-# Conexión a la base de datos
-conn = st.connection("gsheets", type=GSheetsConnection)
-
+# --- 2. CUESTIONARIO AMPLIADO (17 PREGUNTAS) ---
 CUESTIONARIO = {
     "q1": "¿Te gusta salir de fiesta los fines de semana?",
-    "q2": "¿Eres más de perros (0) o gatos (1)?",
+    "q2": "¿Eres más de perros (0) o gatos (2)?",
     "q3": "¿Es la política un tema importante para ti?",
     "q4": "¿Disfrutas los videojuegos?",
     "q5": "¿Te consideras una persona introvertida?",
     "q6": "¿Te gusta cocinar?",
-    "q7": "¿Buscas aventuras al aire libre?"
+    "q7": "¿Buscas aventuras al aire libre?",
+    "q8": "¿Prefieres la playa (0) o la montaña (2)?",
+    "q9": "¿Te gusta leer libros con frecuencia?",
+    "q10": "¿Eres una persona madrugadora?",
+    "q11": "¿Te gusta el cine de terror?",
+    "q12": "¿Consideras importante el ejercicio físico?",
+    "q13": "¿Te gusta viajar a países desconocidos?",
+    "q14": "¿Eres más de café (0) o de té (2)?",
+    "q15": "¿Te gusta la música a todo volumen?",
+    "q16": "¿Crees en el horóscopo?",
+    "q17": "¿Te gustaría tener hijos en el futuro?"
 }
 
-# --- 2. LÓGICA DE COMPATIBILIDAD ---
+# --- 3. LÓGICA DE COMPATIBILIDAD ---
 def calcular_compatibilidad(resp_user, resp_candidato):
     coincidencias = 0
     for i in range(len(resp_user)):
-        dif = abs(int(resp_user[i]) - int(resp_candidato[i]))
+        # Convertimos a int por seguridad
+        u = int(resp_user[i])
+        c = int(resp_candidato[i])
+        dif = abs(u - c)
         if dif == 0: coincidencias += 1
         elif dif == 1: coincidencias += 0.5
     return round((coincidencias / len(resp_user)) * 100)
 
-# --- 3. INTERFAZ (SIDEBAR) ---
+# --- 4. INTERFAZ (SIDEBAR) ---
 with st.sidebar:
     st.header("👤 Tu Perfil Real")
     mi_nombre = st.text_input("Nombre Completo", placeholder="Ej: Juan Pérez")
@@ -42,58 +52,43 @@ with st.sidebar:
     
     st.divider()
     st.subheader("🧩 Test de Compatibilidad")
+    st.caption("0 = No/Bajo | 1 = A veces/Medio | 2 = Sí/Alto")
+    
     mis_respuestas = []
-    for i, (key, preg) in enumerate(CUESTIONARIO.items()):
+    for key, preg in CUESTIONARIO.items():
         res = st.select_slider(preg, options=[0, 1, 2], value=1, key=f"user_{key}")
         mis_respuestas.append(res)
     
     boton_registro = st.button("🚀 Registrarme y Buscar", type="primary")
 
-# --- 4. ÁREA PRINCIPAL ---
+# --- 5. ÁREA PRINCIPAL ---
 st.title("💖 SoulMatch: Conexiones Reales")
 
 if boton_registro:
     if not mi_nombre or mi_nombre == "Visitante":
         st.error("Por favor, ingresa tu nombre real para continuar.")
     else:
-        # A. GUARDAR DATOS EN GOOGLE SHEETS
-        nuevo_usuario = {
-            "nombre": mi_nombre,
-            "edad": mi_edad,
-            "busca": mi_modo,
-            "bio": mi_bio,
-            "q1": mis_respuestas[0], "q2": mis_respuestas[1], "q3": mis_respuestas[2],
-            "q4": mis_respuestas[3], "q5": mis_respuestas[4], "q6": mis_respuestas[5],
-            "q7": mis_respuestas[6]
-        }
-        
+        # A. LECTURA DE DATOS (Método Público)
         try:
-            # Leer datos actuales
-            df_existente = conn.read(spreadsheet=SHEET_URL)
-            # Añadir nuevo y actualizar
-            df_actualizado = pd.concat([df_existente, pd.DataFrame([nuevo_usuario])], ignore_index=True)
-            conn.update(spreadsheet=SHEET_URL, data=df_actualizado)
-            st.success("¡Tu perfil ha sido guardado en la base de datos!")
-        except:
-            st.error("Error al conectar con la base de datos. Revisa el link de Google Sheets.")
-
-        # B. MOSTRAR RESULTADOS REALES
-        st.subheader("Gente compatible contigo ahora mismo:")
-        
-        try:
-            db_real = conn.read(spreadsheet=SHEET_URL)
+            csv_url = SHEET_URL.split("/edit")[0] + "/export?format=csv"
+            db_real = pd.read_csv(csv_url)
+            st.success("¡Datos cargados correctamente!")
+            
+            # B. MOSTRAR RESULTADOS
+            st.subheader("Gente compatible contigo ahora mismo:")
+            
             resultados = []
-
             for _, fila in db_real.iterrows():
                 # Evitar mostrarse a uno mismo
-                if fila['nombre'] == mi_nombre:
+                if str(fila['nombre']).lower() == mi_nombre.lower():
                     continue
                 
                 # Filtro de Intención
                 match_valido = (mi_modo == "Ambos" or fila['busca'] == "Ambos" or mi_modo == fila['busca'])
                 
                 if match_valido:
-                    resp_candidato = [fila['q1'], fila['q2'], fila['q3'], fila['q4'], fila['q5'], fila['q6'], fila['q7']]
+                    # Extraer respuestas (columnas q1 a q17)
+                    resp_candidato = [fila[f'q{i}'] for i in range(1, 18)]
                     
                     # REGLA JONATHÁN TINEO
                     nombre_limpio = mi_nombre.strip().lower()
@@ -104,7 +99,6 @@ if boton_registro:
                     
                     resultados.append({**fila, "score": score})
 
-            # Mostrar en tarjetas
             if resultados:
                 resultados = sorted(resultados, key=lambda x: x['score'], reverse=True)
                 cols = st.columns(3)
@@ -117,8 +111,12 @@ if boton_registro:
                             st.caption(f"Busca: {persona['busca']}")
             else:
                 st.info("Aún no hay más personas registradas. ¡Sé el primero!")
-        except:
-            st.warning("No se pudieron cargar los perfiles de otros usuarios.")
+
+            # NOTA SOBRE EL REGISTRO:
+            st.info("⚠️ Nota: Para que otros te vean, debes añadir tus datos a la hoja de Google Sheets.")
+            
+        except Exception as e:
+            st.error(f"Error al conectar: {e}")
 
 else:
-    st.info("👈 Registra tu perfil en la izquierda para aparecer en la lista y ver tus matches.")
+    st.info("👈 Registra tu perfil en la izquierda para ver tus matches.")
